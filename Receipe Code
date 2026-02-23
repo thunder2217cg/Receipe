@@ -1,0 +1,155 @@
+import { useState, useEffect } from "react";
+
+export default function App() {
+  const [pantry, setPantry] = useState("");
+  const [request, setRequest] = useState("");
+  const [recipe, setRecipe] = useState(null);
+  const [savedRecipes, setSavedRecipes] = useState([]);
+  const [search, setSearch] = useState("");
+
+  useEffect(() => {
+    const stored = JSON.parse(localStorage.getItem("recipes")) || [];
+    setSavedRecipes(stored);
+  }, []);
+
+  useEffect(() => {
+    localStorage.setItem("recipes", JSON.stringify(savedRecipes));
+  }, [savedRecipes]);
+
+  async function generateRecipe() {
+    const prompt = `
+Create a recipe using: ${request}
+
+Ingredients I already have:
+${pantry}
+
+Return ONLY valid JSON in this format:
+{
+  "title": "",
+  "ingredients": ["1 lb chicken thighs", "2 cups rice"],
+  "instructions": ["step 1", "step 2"],
+  "nutrition": {
+    "calories": "",
+    "protein": "",
+    "carbs": "",
+    "fat": ""
+  }
+}
+`;
+
+    const res = await fetch("/api/recipe", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ prompt })
+    });
+
+    const data = await res.json();
+    setRecipe(JSON.parse(data.choices[0].message.content));
+  }
+
+  function saveRecipe() {
+    setSavedRecipes([...savedRecipes, recipe]);
+  }
+
+  function buildInstacartLink(ingredients) {
+    const pantryList = pantry.toLowerCase().split(",");
+    const needed = ingredients.filter(i =>
+      !pantryList.some(p => i.toLowerCase().includes(p.trim()))
+    );
+    return `https://www.instacart.com/store/s?k=${encodeURIComponent(
+      needed.join(",")
+    )}`;
+  }
+
+  function updateIngredient(i, value) {
+    const list = [...recipe.ingredients];
+    list[i] = value;
+    setRecipe({ ...recipe, ingredients: list });
+  }
+
+  function updateInstruction(i, value) {
+    const list = [...recipe.instructions];
+    list[i] = value;
+    setRecipe({ ...recipe, instructions: list });
+  }
+
+  const filteredRecipes = savedRecipes.filter(r =>
+    r.ingredients.join(" ").toLowerCase().includes(search.toLowerCase())
+  );
+
+  return (
+    <div style={{ padding: 20, maxWidth: 900 }}>
+      <h1>🍳 Recipe AI Studio</h1>
+
+      <input
+        placeholder="What do you want to cook?"
+        value={request}
+        onChange={e => setRequest(e.target.value)}
+        style={{ width: "100%", marginBottom: 8 }}
+      />
+
+      <input
+        placeholder="Ingredients I already have (comma separated)"
+        value={pantry}
+        onChange={e => setPantry(e.target.value)}
+        style={{ width: "100%", marginBottom: 8 }}
+      />
+
+      <button onClick={generateRecipe}>Generate Recipe</button>
+
+      {recipe && (
+        <div style={{ border: "1px solid #ccc", padding: 12, marginTop: 20 }}>
+          <h2>{recipe.title}</h2>
+
+          <h3>Ingredients</h3>
+          {recipe.ingredients.map((ing, i) => (
+            <input
+              key={i}
+              value={ing}
+              onChange={e => updateIngredient(i, e.target.value)}
+              style={{ width: "100%" }}
+            />
+          ))}
+
+          <h3>Instructions</h3>
+          {recipe.instructions.map((step, i) => (
+            <textarea
+              key={i}
+              value={step}
+              onChange={e => updateInstruction(i, e.target.value)}
+              style={{ width: "100%" }}
+            />
+          ))}
+
+          <h3>Nutrition</h3>
+          <p>Calories: {recipe.nutrition.calories}</p>
+          <p>Protein: {recipe.nutrition.protein}</p>
+          <p>Carbs: {recipe.nutrition.carbs}</p>
+          <p>Fat: {recipe.nutrition.fat}</p>
+
+          <button onClick={saveRecipe}>💾 Save</button>
+          <a href={buildInstacartLink(recipe.ingredients)} target="_blank">
+            <button>🛒 Order on Instacart</button>
+          </a>
+        </div>
+      )}
+
+      <hr />
+
+      <h2>📚 Saved Recipes</h2>
+      <input
+        placeholder="Search by ingredient"
+        value={search}
+        onChange={e => setSearch(e.target.value)}
+      />
+
+      {filteredRecipes.map((r, i) => (
+        <div key={i} style={{ border: "1px solid #ddd", marginTop: 10, padding: 10 }}>
+          <h3>{r.title}</h3>
+          <p>{r.ingredients.join(", ")}</p>
+          <p>Calories: {r.nutrition.calories}</p>
+        </div>
+      ))}
+    </div>
+  );
+}
